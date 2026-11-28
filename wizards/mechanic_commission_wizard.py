@@ -739,6 +739,17 @@ class MechanicCommissionWizard(models.TransientModel):
 
             w.line_ids = [(5, 0, 0)] + lines_cmds
 
+            # La tabla se vuelve a abrir en el orden en que se crean las líneas
+            # (el clic en un encabezado no sobrevive a "Aplicar filtros"), pero
+            # sort_field sí se conserva y es lo que usa el PDF. Si el usuario había
+            # ordenado por otra columna, se crean en ese orden para que pantalla
+            # y PDF coincidan.
+            ordered = w._sort_line_records(w.line_ids)
+            if ordered.ids != w.line_ids.ids:
+                w.line_ids = [(5, 0, 0)] + [
+                    (0, 0, {'commission_entry_id': l.commission_entry_id.id}) for l in ordered
+                ]
+
     def action_mark_all_paid(self):
         self.ensure_one()
         entries = self.line_ids.mapped('commission_entry_id')

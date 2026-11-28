@@ -64,7 +64,7 @@
               <thead class="table-light">
                 <tr>
                   <th class="text-center align-middle">Estado</th>
-                  <th class="align-middle">Factura</th>
+                  <th class="align-middle">Cotización/Orden</th>
                   <th class="align-middle">Servicio</th>
                   <th class="align-middle">Modelo</th>
                   <th class="align-middle">Color</th>

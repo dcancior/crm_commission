@@ -12,6 +12,7 @@ from odoo import models, fields, api
 from odoo.exceptions import ValidationError, UserError
 import base64
 import calendar
+import re
 from datetime import datetime, date  # ← NUEVO
 from dateutil.relativedelta import relativedelta
 
@@ -43,6 +44,7 @@ QUARTERS = [
 # Etiquetas tal y como se ven en los encabezados de la tabla, para el aviso de
 # orden en pantalla. Las claves son los name= de las columnas del tree.
 SORT_COLUMN_LABELS = {
+    'order_name': 'Cotización/Orden',
     'commission_paid': 'Comisión pagada',
     'commission_payable': 'Pagadera',
     'not_payable_reason': 'Motivo',
@@ -58,6 +60,36 @@ SORT_COLUMN_LABELS = {
     'commission_percent': '% Comisión',
     'commission_amount': 'Comisión',
 }
+
+# Orden por defecto de la tabla y del PDF: Cotización/Orden ascendente
+DEFAULT_SORT_FIELD = 'order_name'
+
+
+def natural_key(value):
+    """Clave de orden natural para nombres de documento.
+
+    Separa los números del texto para que S00009 / S9 quede antes que S10, y
+    devuelve tuplas homogéneas para que nunca se comparen int con str.
+    """
+    chunks = [c for c in re.split(r'(\d+)', value or '') if c]
+    return tuple((0, int(c), '') if c.isdigit() else (1, 0, c.lower()) for c in chunks)
+
+
+def get_invoice_order_names(moves):
+    """{move_id: 'S00012, S00013'} con las cotizaciones/órdenes de venta de cada factura.
+
+    Se toman de las líneas de factura (sale_line_ids); si la factura no viene de
+    una orden se usa su origen (invoice_origin), que puede estar vacío.
+    """
+    names = {}
+    for m in moves:
+        orders = m.invoice_line_ids.sale_line_ids.order_id
+        order_names = [n for n in orders.mapped('name') if n]
+        if order_names:
+            names[m.id] = ', '.join(sorted(set(order_names), key=natural_key))
+        else:
+            names[m.id] = (m.invoice_origin or '').strip()
+    return names
 
 
 def current_quarter_key(today):
@@ -242,7 +274,7 @@ class CommissionReportWizard(models.TransientModel):
     # Guarda el criterio de orden elegido en la vista para que el PDF salga en el
     # mismo orden que la tabla. Se rellena desde JS (list_sort_sync.js) y también
     # sirve como orden por defecto del servidor.
-    sort_field = fields.Char(string='Ordenar por', default='invoice_date')
+    sort_field = fields.Char(string='Ordenar por', default=DEFAULT_SORT_FIELD)
     sort_direction = fields.Char(string='Sentido del orden', default='asc')
     # Solo informativo en pantalla (no aparece en el PDF)
     sort_label = fields.Char(string='Orden actual', compute='_compute_sort_label')
@@ -398,14 +430,18 @@ class CommissionReportWizard(models.TransientModel):
                 f"Se muestra ordenado de manera {sentido} por la columna «{label}»"
             )
 
-    def _sort_key_funcs(self, info):
+    def _sort_key_funcs(self, info, order_names):
         """Mapa columna de la tabla -> función clave de ordenación sobre (move, entry).
 
         Las claves coinciden con los name= de las columnas del tree para poder
         reutilizar directamente lo que envía el clic en el encabezado.
-        info es el resultado de _commission_info().
+        info es el resultado de _commission_info() y order_names el de
+        get_invoice_order_names().
         """
         return {
+            # Orden natural (S00009 antes que S00010); sin orden de venta, al final
+            'order_name': lambda m, e: ((0,) + natural_key(order_names.get(m.id))
+                                        if order_names.get(m.id) else (1,)),
             'commission_paid': lambda m, e: bool(e and e.commission_paid),
             'commission_payable': lambda m, e: info[m.id][1],
             'not_payable_reason': lambda m, e: info[m.id][2],
@@ -422,19 +458,20 @@ class CommissionReportWizard(models.TransientModel):
             'commission_amount': lambda m, e: m.commission_amount or 0.0,
         }
 
-    def _sort_pairs(self, pairs, info):
+    def _sort_pairs(self, pairs, info, order_names):
         """Ordena los pares (move, entry) según sort_field / sort_direction.
 
-        Si el campo no es ordenable (o no hay ninguno elegido) se respeta el
-        orden por defecto de _iter_moves_with_entries: invoice_date asc, name asc.
+        Sin campo elegido se usa el orden por defecto: Cotización/Orden
+        ascendente. Si el campo no es ordenable se respeta el orden de
+        _iter_moves_with_entries (invoice_date asc, name asc).
         """
         self.ensure_one()
-        key_func = self._sort_key_funcs(info).get(self.sort_field or '')
+        key_func = self._sort_key_funcs(info, order_names).get(self.sort_field or DEFAULT_SORT_FIELD)
         if not key_func:
             return pairs
         reverse = (self.sort_direction or 'asc') == 'desc'
-        # Desempate estable por número de factura
-        return sorted(pairs, key=lambda p: (key_func(p[0], p[1]), p[0].name or ''), reverse=reverse)
+        # Desempate estable por número de factura (orden natural)
+        return sorted(pairs, key=lambda p: (key_func(p[0], p[1]), natural_key(p[0].name)), reverse=reverse)
 
     def _filter_pair_by_selection(self, pair, info):
         """Aplica el filtro (all/paid/unpaid/not_payable) sobre (move, entry)."""
@@ -451,14 +488,16 @@ class CommissionReportWizard(models.TransientModel):
         return True  # all
 
     def _report_pairs(self, create_missing=True):
-        """Pares (move, entry) filtrados y ordenados como en pantalla, más su info de comisión."""
+        """Pares (move, entry) filtrados y ordenados como en pantalla, más su info
+        de comisión y la cotización/orden de cada factura."""
         self.ensure_one()
         pairs = self._iter_moves_with_entries(create_missing=create_missing)
         info = self._commission_info(pairs)
         # Aplica el filtro actual del wizard
         pairs = [p for p in pairs if self._filter_pair_by_selection(p, info)]
+        order_names = get_invoice_order_names(self.env['account.move'].concat(*[m for m, _e in pairs]))
         # Aplica el orden elegido en la tabla (mismo que usará el PDF)
-        return self._sort_pairs(pairs, info), info
+        return self._sort_pairs(pairs, info, order_names), info, order_names
 
     # ----------------- CARGA DE LÍNEAS (UI) -----------------
 
@@ -475,13 +514,16 @@ class CommissionReportWizard(models.TransientModel):
                 rec.line_ids = [(5, 0, 0)]
                 continue
 
-            pairs, info = rec._report_pairs(create_missing=True)
+            pairs, info, order_names = rec._report_pairs(create_missing=True)
 
+            # Las líneas se crean ya en el orden de sort_field, así la tabla se
+            # ve igual que el PDF aunque la pantalla se vuelva a abrir.
             lines = []
             for m, entry in pairs:
                 payment_date, payable, reason = info[m.id]
                 lines.append((0, 0, {
                     'move_id': m.id,
+                    'order_name': order_names.get(m.id) or False,
                     'payment_entry_id': entry.id,
                     'invoice_payment_date': payment_date,
                     'commission_payable': payable,
@@ -727,7 +769,7 @@ class CommissionReportWizard(models.TransientModel):
         self.ensure_one()
         # Solo entradas existentes (no crear al generar PDF); respeta el filtro y
         # el orden con el que el usuario dejó la tabla en pantalla
-        pairs, info = self._report_pairs(create_missing=False)
+        pairs, info, order_names = self._report_pairs(create_missing=False)
 
         currency = self.currency_id or self.env.company.currency_id
         decimals = int(getattr(currency, 'decimal_places', 2) or 2)
@@ -764,6 +806,7 @@ class CommissionReportWizard(models.TransientModel):
                 pay_dt = fields.Datetime.context_timestamp(self, entry.payment_datetime).strftime('%d/%m/%Y %H:%M:%S')
 
             invoice_lines.append({
+                'order_name': order_names.get(m.id) or '',
                 'number': m.name or m.ref or '',
                 'date': m.invoice_date and m.invoice_date.strftime('%d/%m/%Y') or '',
                 'partner': m.partner_id.display_name or '',
@@ -946,6 +989,9 @@ class CommissionReportWizardLine(models.TransientModel):
     wizard_id = fields.Many2one('commission.report.wizard', required=True, ondelete='cascade')
     move_id = fields.Many2one('account.move', string='Factura', required=True,
                               domain=[('move_type', '=', 'out_invoice')])
+    # Cotización(es)/orden(es) de venta de la factura. Campo almacenado para que
+    # la columna se pueda ordenar (clic en el encabezado); lo rellena _load_lines.
+    order_name = fields.Char(string='Cotización/Orden', readonly=True)
 
     # Enlace PERSISTENTE
     payment_entry_id = fields.Many2one('commission.payment.entry', string='Registro de pago',

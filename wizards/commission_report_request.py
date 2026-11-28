@@ -177,7 +177,7 @@ class CommissionReportRequest(models.Model):
             'date_start': self.date_start,
             'date_end': self.date_end,
             'filter_payment': self.filter_payment,
-            'sort_field': self.sort_field or 'invoice_date',
+            'sort_field': self.sort_field or 'order_name',
             'sort_direction': self.sort_direction or 'asc',
         })
         pdf_bytes, data = wizard._build_report_pdf()

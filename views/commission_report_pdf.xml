@@ -82,7 +82,7 @@
             <!-- Control fino de anchos de columna (9 columnas) -->
             <colgroup>
               <col style="width: 7%;" />   <!-- Comisión pagada -->
-              <col style="width: 12%;" />  <!-- # Factura -->
+              <col style="width: 12%;" />  <!-- Cotización/Orden + # Factura -->
               <col style="width: 10%;" />  <!-- Fecha Factura -->
               <col style="width: 10%;" />  <!-- Fecha pago factura (cliente) -->
               <col style="width: 18%;" />  <!-- Cliente -->
@@ -95,7 +95,8 @@
             <thead>
               <tr>
                 <th>Comisión pagada</th>
-                <th># Factura</th>
+                <!-- La tabla va ordenada por Cotización/Orden; la factura va debajo -->
+                <th>Cotización/Orden<br/><small># Factura</small></th>
                 <th>Fecha Factura</th>
                 <th>Fecha pago factura</th> <!-- cliente -->
                 <th>Cliente</th>
@@ -112,7 +113,10 @@
                 <t t-foreach="invoice_lines" t-as="l">
                   <tr t-att-class="'not-payable' if not l.get('payable') else None">
                     <td class="col-paid"><t t-esc="l.get('commission_paid')"/></td>
-                    <td><t t-esc="l.get('number')"/></td>
+                    <td>
+                      <strong><t t-esc="l.get('order_name')"/></strong><br/>
+                      <small><t t-esc="l.get('number')"/></small>
+                    </td>
                     <td><t t-esc="l.get('date')"/></td> <!-- fecha de la factura -->
                     <td><t t-esc="l.get('invoice_payment_date')"/></td> <!-- fecha de pago de la factura (cliente) -->
                     <td class="col-partner"><t t-esc="l.get('partner')"/></td>
