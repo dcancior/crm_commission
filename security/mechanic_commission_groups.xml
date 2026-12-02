@@ -29,6 +29,23 @@
         <field name="category_id" ref="base.module_category_sales"/>
     </record>
 
+    <!-- Quién puede cambiar los ajustes de comisiones (Mecánicos → Configuración)
+         sin ser administrador de Odoo. Los administradores lo tienen siempre. -->
+    <record id="module_category_commission" model="ir.module.category">
+        <field name="name">Comisiones</field>
+        <field name="sequence">60</field>
+    </record>
+
+    <record id="group_commission_settings" model="res.groups">
+        <field name="name">Administrar ajustes de comisiones</field>
+        <field name="category_id" ref="module_category_commission"/>
+        <field name="comment">Permite cambiar los ajustes de comisiones desde Mecánicos → Configuración → Ajustes sin tener acceso a Ajustes generales de Odoo.</field>
+    </record>
+
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('crm_commission.group_commission_settings'))]"/>
+    </record>
+
     <!-- Grupo para ver comisiones en la lista (tree) de facturación -->
     <record id="group_invoice_tree_commission_view" model="res.groups">
         <field name="name">Ver comisiones en lista tree de facturación</field>

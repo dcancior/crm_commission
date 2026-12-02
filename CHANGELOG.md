@@ -5,6 +5,30 @@ Pensado también como apoyo para presentaciones/diapositivas.
 
 ---
 
+## [2026-12-01] Ajustes de comisiones dentro del menú Mecánicos
+
+### ✨ Mejora
+**Dónde:** Mecánicos → **Configuración → Ajustes**.
+
+Los ajustes que antes solo estaban en *Ajustes → Comisiones* (momento en que nace
+la comisión del mecánico, método de cálculo, porcentaje general y visibilidad de
+los menús de comisiones) ahora se administran desde el propio menú **Mecánicos**.
+
+**Por qué:** los Ajustes generales de Odoo solo los puede guardar un administrador
+completo, y a los clientes no se les da ese acceso.
+
+**Quién lo ve:** los usuarios con el permiso nuevo
+**Comisiones → Administrar ajustes de comisiones** (en la ficha del usuario).
+Los administradores de Odoo lo tienen siempre.
+
+**Visibilidad de menús** (*Comisiones Mecánicos* / *Comisiones de Ventas*) solo la
+ven y la cambian los administradores de Odoo: es quien decide qué tiene contratado
+la cuenta. El cliente configura el resto (momento, método y porcentaje).
+
+En *Ajustes → Comisiones* queda solo un botón que abre la pantalla nueva.
+
+---
+
 ## [2026-09-11] Las gráficas del tablero ya no crecen sin parar
 
 ### 🐞 Corrección

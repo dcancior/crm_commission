@@ -11,7 +11,7 @@
 # ╚══════════════════════════════════════════════════════════════════╝
 {
     'name': 'CRM Commission',
-    'version': '16.0.1.0.4',
+    'version': '16.0.1.0.5',
     'summary': 'Permite asignar comisión a los vendedores del CRM',
     'depends': ['web', 'board', 'mail', 'crm', 'sale', 'sale_stock', 'hr', 'workshop_mechanic', 'base_setup'],
     'data': [
@@ -19,6 +19,7 @@
         'security/ir.model.access.csv',
         'reports/mechanic_commission_report.xml',
         'wizards/mechanic_commission_wizard_view.xml',
+        'views/crm_commission_settings_views.xml',
         'views/res_config_settings_views.xml',
         'views/crm_team_views.xml',
         'views/commission_report_wizard_view.xml',

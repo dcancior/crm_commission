@@ -10,7 +10,13 @@
 ╚════════════════════════════════════════════════════════════════════╝
 -->
 
+
 <odoo>
+    <!--
+        Los ajustes de comisiones viven en Mecánicos → Configuración → Ajustes
+        (crm.commission.settings) para que los pueda usar quien no es administrador
+        de Odoo. Aquí solo queda un acceso directo para el administrador.
+    -->
     <record id="res_config_settings_view_form_commission" model="ir.ui.view">
         <field name="name">res.config.settings.view.form.inherit.crm.commission</field>
         <field name="model">res.config.settings</field>
@@ -18,237 +24,22 @@
         <field name="arch" type="xml">
             <xpath expr="//div[hasclass('settings')]" position="inside">
                 <div class="app_settings_block" data-string="Comisiones" string="Comisiones" data-key="crm_commission" groups="base.group_system">
-                    <h2>Visibilidad de menús</h2>
+                    <h2>Comisiones</h2>
                     <div class="row mt16 o_settings_container">
                         <div class="col-12 col-lg-6 o_setting_box">
-                            <div class="o_setting_left_pane">
-                                <field name="group_mechanic_commission_view"/>
-                            </div>
                             <div class="o_setting_right_pane">
-                                <label for="group_mechanic_commission_view"/>
+                                <span class="o_form_label">Ajustes de comisiones</span>
                                 <div class="text-muted">
-                                    Muestra el menú y reporte de Comisiones de Mecánicos a los usuarios internos.
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-12 col-lg-6 o_setting_box">
-                            <div class="o_setting_left_pane">
-                                <field name="group_commission_view"/>
-                            </div>
-                            <div class="o_setting_right_pane">
-                                <label for="group_commission_view"/>
-                                <div class="text-muted">
-                                    Muestra el menú y reporte de Comisiones de Ventas a los usuarios internos.
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <h2>Comisión de mecánico</h2>
-                    <div class="row mt16 o_settings_container">
-
-                        <!-- ============ CUÁNDO se genera la comisión ============ -->
-                        <div class="col-12 o_setting_box">
-                            <div class="o_setting_right_pane">
-                                <label for="mechanic_commission_trigger"/>
-                                <div class="text-muted">
-                                    En qué momento nace la comisión del mecánico.
+                                    Momento y método de cálculo de la comisión del mecánico,
+                                    porcentaje general y visibilidad de los menús. Se administran en
+                                    <b>Mecánicos → Configuración → Ajustes</b>. Los usuarios con
+                                    <i>Administrar ajustes de comisiones</i> cambian todo excepto la
+                                    visibilidad de menús, que es solo para el administrador.
                                 </div>
                                 <div class="mt8">
-                                    <field name="mechanic_commission_trigger" widget="radio"/>
-                                </div>
-
-                                <div class="alert alert-light border mt-2 mb-0" role="status"
-                                     attrs="{'invisible': [('mechanic_commission_trigger','!=','confirm')]}">
-                                    <b>Ahora mismo:</b> la comisión se genera <b>al confirmar la cotización</b>.
-                                    El mecánico la gana en cuanto el cliente acepta el trabajo, aunque el
-                                    taller todavía no haya cobrado. Es lo más rápido para el mecánico, pero
-                                    puedes acabar pagando comisión de un trabajo que el cliente no pague.
-                                </div>
-                                <div class="alert alert-light border mt-2 mb-0" role="status"
-                                     attrs="{'invisible': [('mechanic_commission_trigger','!=','paid')]}">
-                                    <b>Ahora mismo:</b> la comisión se genera <b>cuando se paga la factura</b>.
-                                    El taller solo paga comisión de trabajos ya cobrados. El mecánico cobra
-                                    más tarde, pero el riesgo de impago no lo asume el taller.
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- ============ CÓMO se calcula la comisión ============ -->
-                        <div class="col-12 o_setting_box">
-                            <div class="o_setting_right_pane">
-                                <label for="mechanic_commission_calc_method"/>
-                                <div class="text-muted">
-                                    Con qué fórmula se convierte un servicio en dinero para el mecánico.
-                                    Puedes cambiar de método cuando quieras (lee el aviso del final).
-                                </div>
-                                <div class="mt8">
-                                    <field name="mechanic_commission_calc_method" widget="radio"/>
-                                </div>
-
-                                <!-- Comparación de los dos métodos con un ejemplo común -->
-                                <div class="alert alert-info mt-2 mb-0" role="status">
-                                    <p class="mb-2">
-                                        <b>Los dos métodos, con el mismo ejemplo</b><br/>
-                                        <span class="text-muted">
-                                            Servicio que se le vende al cliente en <b>$1,000</b>, lleva
-                                            <b>2 horas</b> de trabajo, el taller paga <b>$150 por hora</b>
-                                            y tiene asignado un <b>15%</b> de comisión. Cantidad: 1.
-                                        </span>
-                                    </p>
-                                    <table class="table table-sm table-bordered mb-2 bg-white">
-                                        <thead>
-                                            <tr>
-                                                <th style="width:22%;"/>
-                                                <th>Comisión costo por hora</th>
-                                                <th>Comisión por porcentaje</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr>
-                                                <td><b>Qué le pagas</b></td>
-                                                <td>El tiempo de trabajo</td>
-                                                <td>Una parte de la venta</td>
-                                            </tr>
-                                            <tr>
-                                                <td><b>Fórmula</b></td>
-                                                <td>Costo por hora × Horas requeridas × Cantidad</td>
-                                                <td>Precio unitario × Cantidad × % ÷ 100</td>
-                                            </tr>
-                                            <tr>
-                                                <td><b>En el ejemplo</b></td>
-                                                <td>$150 × 2 h × 1 = <b>$300</b></td>
-                                                <td>$1,000 × 1 × 15% = <b>$150</b></td>
-                                            </tr>
-                                            <tr>
-                                                <td><b>Si mañana subes el precio a $1,200</b></td>
-                                                <td>Sigue pagando <b>$300</b>: el precio no influye</td>
-                                                <td>Sube a <b>$180</b>: acompaña a la venta</td>
-                                            </tr>
-                                            <tr>
-                                                <td><b>Si el trabajo se alarga a 3 h</b></td>
-                                                <td>Sube a <b>$450</b> (si corriges las horas del servicio)</td>
-                                                <td>Sigue en <b>$150</b>: las horas no influyen</td>
-                                            </tr>
-                                            <tr>
-                                                <td><b>Dónde se captura</b></td>
-                                                <td>
-                                                    Ficha del servicio → <i>Horas requeridas</i> y
-                                                    <i>Costo por hora (mecánico)</i>
-                                                </td>
-                                                <td>
-                                                    Ficha del servicio → <i>Porcentaje mecánico (%)</i>,
-                                                    y se puede ajustar línea por línea en la cotización
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                    <p class="mb-0 text-muted">
-                                        En resumen: <b>costo por hora</b> premia el tiempo y protege tu margen
-                                        cuando subes precios; <b>porcentaje</b> premia el valor vendido y se
-                                        ajusta solo, pero te cuesta más cuando el servicio es caro.
-                                    </p>
-                                </div>
-
-                                <!-- Qué implica la opción elegida, en concreto -->
-                                <div class="alert alert-light border mt-2 mb-0" role="status"
-                                     attrs="{'invisible': [('mechanic_commission_calc_method','!=','hours_cost')]}">
-                                    <b>Ahora mismo estás pagando por horas.</b>
-                                    Para que un servicio genere comisión, su ficha necesita
-                                    <i>Horas requeridas</i> y <i>Costo por hora (mecánico)</i>.
-                                    Si alguno está en cero, ese servicio paga $0 al mecánico.
-                                    El <i>Porcentaje mecánico</i> se ignora con este método.
-                                </div>
-                                <div class="alert alert-light border mt-2 mb-0" role="status"
-                                     attrs="{'invisible': [('mechanic_commission_calc_method','!=','percent')]}">
-                                    <b>Ahora mismo estás pagando por porcentaje.</b>
-                                    Para que un servicio genere comisión, su ficha necesita
-                                    <i>Porcentaje mecánico (%)</i>. Si está en cero, ese servicio paga $0
-                                    al mecánico. <i>Horas requeridas</i> y <i>Costo por hora</i> se ignoran
-                                    con este método. El porcentaje de la ficha es solo el valor por
-                                    defecto: en cada cotización se puede subir o bajar por línea.
-                                </div>
-
-                                <!-- Porcentaje general: solo tiene sentido con el método por % -->
-                                <div class="mt-3" role="status"
-                                     attrs="{'invisible': [('mechanic_commission_calc_method','!=','percent')]}">
-                                    <label for="mechanic_commission_default_percent"/>
-                                    <div class="text-muted">
-                                        El porcentaje que se aplica a <b>cualquier servicio</b> que no
-                                        tenga uno propio. Se pone una vez aquí y no hay que capturarlo
-                                        servicio por servicio.
-                                    </div>
-                                    <div class="mt8">
-                                        <field name="mechanic_commission_default_percent"
-                                               class="oe_inline"/> %
-                                    </div>
-                                    <div class="alert alert-info mt-2 mb-0" role="status">
-                                        <p class="mb-1"><b>Cómo se decide el porcentaje de cada servicio</b></p>
-                                        <p class="mb-1">
-                                            Se toma el primero que tenga valor, en este orden:
-                                        </p>
-                                        <ol class="mb-1 ps-4">
-                                            <li>El que se haya escrito <b>en la línea de la cotización</b>
-                                                (para un trabajo puntual).</li>
-                                            <li>Si la ficha del servicio está marcada como
-                                                <b>"Porcentaje propio"</b>, el de esa ficha.</li>
-                                            <li>Este <b>porcentaje general</b>, para todo lo demás.</li>
-                                        </ol>
-                                        <p class="mb-1 text-muted">
-                                            Ejemplo: con el general en 15%, un servicio de $1,000 paga $150
-                                            sin tocar nada. Si a un servicio le marcas porcentaje propio de
-                                            20%, ese paga $200 y los demás siguen en 15%.
-                                        </p>
-                                        <p class="mb-0 text-muted">
-                                            Un servicio con <b>porcentaje propio de 0% paga 0</b>: es la
-                                            forma de marcar los trabajos que se pagan a un mecánico externo
-                                            y no comisionan a los mecánicos del taller. Los servicios que
-                                            siguen al general nunca se quedan sin porcentaje.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <!-- Qué pasa exactamente al cambiar de método -->
-                                <div class="alert alert-success mt-2 mb-0" role="status">
-                                    <p class="mb-1"><b>Puedes cambiar de método cuando quieras</b></p>
-                                    <p class="mb-1">
-                                        El cambio aplica <b>hacia adelante</b>, a las órdenes nuevas:
-                                    </p>
-                                    <ul class="mb-1 ps-4">
-                                        <li>
-                                            Las comisiones <b>ya pagadas</b> no se tocan nunca. Conservan su
-                                            importe y su método, aunque después cambies el ajuste, el precio
-                                            del servicio o las horas de la ficha.
-                                        </li>
-                                        <li>
-                                            Las comisiones <b>ya generadas y aún sin pagar</b> conservan el
-                                            método con el que nacieron. Si corriges el precio o las horas de
-                                            esa orden, se recalcula el importe, pero con su mismo método.
-                                        </li>
-                                        <li>
-                                            Las <b>órdenes nuevas</b>, a partir del cambio, usan el método que
-                                            elijas aquí.
-                                        </li>
-                                    </ul>
-                                    <p class="mb-0 text-muted">
-                                        Por eso el Reporte mensual y su PDF llevan anotado con qué método se
-                                        calculó lo que se está viendo: si un periodo mezcla órdenes de antes
-                                        y de después del cambio, el reporte lo dice.
-                                    </p>
-                                </div>
-
-                                <div class="mt-2 text-muted"
-                                     attrs="{'invisible': [('mechanic_commission_calc_method_since','=',False)]}">
-                                    <b>Método vigente desde:</b>
-                                    <field name="mechanic_commission_calc_method_since"
-                                           readonly="1" nolabel="1" class="oe_inline"/>
-                                    — las comisiones anteriores a esa fecha conservan el método con el
-                                    que se calcularon.
-                                </div>
-                                <div class="mt-2 text-muted"
-                                     attrs="{'invisible': [('mechanic_commission_calc_method_since','!=',False)]}">
-                                    <field name="mechanic_commission_calc_method_since" invisible="1"/>
-                                    El método no se ha cambiado desde que se instaló el módulo.
+                                    <button name="%(crm_commission.action_crm_commission_settings)d"
+                                            type="action" string="Abrir ajustes de comisiones"
+                                            icon="fa-arrow-right" class="btn-link"/>
                                 </div>
                             </div>
                         </div>
