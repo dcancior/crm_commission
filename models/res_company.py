@@ -24,7 +24,7 @@ class ResCompany(models.Model):
         required=True,
         help="Define cuándo se genera/hace efectiva la comisión del mecánico:\n"
              "- Al confirmar la cotización: se genera al confirmar el pedido de venta.\n"
-             "- Cuando se paga la factura: se genera cuando la factura del cliente queda pagada (comportamiento actual).",
+             "- Cuando se paga la factura: se genera cuando la factura del cliente queda pagada.",
     )
 
     mechanic_commission_calc_method = fields.Selection(

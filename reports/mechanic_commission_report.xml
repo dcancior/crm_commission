@@ -54,9 +54,10 @@
             </div>
 
             <!-- Nota discreta con el método de cálculo de las comisiones impresas -->
-            <t t-if="calc_method_note">
+            <t t-if="calc_method_note or trigger_note">
               <p class="text-muted" style="font-size: 8px; margin-top: -6px; margin-bottom: 6px;">
                 <t t-esc="calc_method_note"/>
+                <t t-if="trigger_note"><br/><t t-esc="trigger_note"/></t>
               </p>
             </t>
 

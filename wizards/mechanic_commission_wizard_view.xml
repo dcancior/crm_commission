@@ -28,6 +28,8 @@
                          después de generarlas, aquí sigue apareciendo el método real. -->
                     <div class="text-muted" style="font-size: 11px; margin-top: -8px; margin-bottom: 8px;">
                         <field name="calc_method_note" readonly="1" nolabel="1"/>
+                        <br/>
+                        <field name="trigger_note" readonly="1" nolabel="1"/>
                     </div>
 
                     <!-- Detalle -->

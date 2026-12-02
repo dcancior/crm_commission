@@ -69,7 +69,7 @@
                             Con este método el precio de venta al cliente no influye.
                         </p>
                         <p class="mb-0 text-muted">
-                            El método se elige en Ajustes → Comisiones → Comisión de mecánico.
+                            El método se elige en Mecánicos → Configuración → Ajustes.
                             Si se cambia, aplica a las órdenes nuevas: las comisiones ya
                             generadas conservan su método, y las ya pagadas no se tocan.
                         </p>
@@ -85,7 +85,7 @@
                         <ul class="mb-1 ps-4">
                             <li>
                                 <b>Usar el porcentaje general:</b> este servicio sigue el
-                                porcentaje definido en Ajustes → Comisiones. Si mañana cambias
+                                porcentaje general de Mecánicos → Configuración → Ajustes. Si mañana cambias
                                 ese número, este servicio cambia con él. Es lo normal.
                             </li>
                             <li>
@@ -132,7 +132,7 @@
                             intervienen en el cálculo, por eso están ocultos.
                         </p>
                         <p class="mb-0 text-muted">
-                            El método se elige en Ajustes → Comisiones → Comisión de mecánico.
+                            El método se elige en Mecánicos → Configuración → Ajustes.
                             Si se cambia, aplica a las órdenes nuevas: las comisiones ya
                             generadas conservan su método, y las ya pagadas no se tocan.
                         </p>

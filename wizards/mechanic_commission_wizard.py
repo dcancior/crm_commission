@@ -15,12 +15,13 @@ import calendar
 import re  # para _get_report_base_filename
 
 
-# Campos que definen CUÁNTO se pagó. Una vez la comisión está marcada como
-# pagada dejan de recalcularse: el reporte tiene que seguir cuadrando con el
-# dinero que ya salió del taller, aunque después cambie el método de cálculo,
-# el precio del servicio o las horas de la ficha del producto.
-# El resto de campos (nombres, vehículo, fechas) sí se refrescan: son
-# descriptivos y no alteran el importe pagado.
+# Campos que definen CUÁNTO se pagó y EN QUÉ PERIODO. Una vez la comisión está
+# marcada como pagada dejan de recalcularse: el reporte tiene que seguir
+# cuadrando con el dinero que ya salió del taller, aunque después cambie el
+# método de cálculo, el momento en que nace la comisión, el precio del servicio
+# o las horas de la ficha del producto. La fecha también se congela: una
+# comisión pagada en el reporte de noviembre no puede mudarse a diciembre.
+# El resto de campos (nombres, vehículo) sí se refrescan: son descriptivos.
 _CAMPOS_CONGELADOS_AL_PAGAR = (
     'payout',
     'calc_method',
@@ -29,7 +30,36 @@ _CAMPOS_CONGELADOS_AL_PAGAR = (
     'hours',
     'quantity',
     'subtotal_customer',
+    'invoice_date',
+    'month',
+    'year',
+    'invoice_id',
 )
+
+# Estados de una factura de cliente que cuentan como "ya la pagó el cliente".
+# in_payment: el pago está registrado pero aún no se concilia con el banco; para
+# el taller el cliente ya pagó.
+_FACTURA_PAGADA = ('paid', 'in_payment')
+
+
+def _fecha_pago_factura(move):
+    """Día en que la factura quedó saldada: el del último pago que se le aplicó.
+
+    Sale de las conciliaciones de su línea por cobrar (max_date es la fecha más
+    reciente entre la factura y el pago). False si no tiene pagos aplicados.
+    """
+    cobro = move.line_ids.filtered(lambda l: l.account_id.account_type == 'asset_receivable')
+    fechas = [p.max_date for p in (cobro.matched_debit_ids | cobro.matched_credit_ids) if p.max_date]
+    return max(fechas) if fechas else False
+
+
+def _trigger_note(trigger):
+    """Texto corto que dice qué servicios entran al periodo del reporte."""
+    if trigger == 'confirm':
+        return ("Se cuentan los servicios de las órdenes confirmadas en el periodo "
+                "(fecha de la orden).")
+    return ("Se cuentan los servicios cuya factura quedó pagada en el periodo "
+            "(fecha del pago).")
 
 
 def _calc_method_note(methods):
@@ -144,6 +174,18 @@ class MechanicCommissionWizard(models.TransientModel):
         compute="_compute_calc_method_note",
         store=False,
     )
+
+    # Qué servicios entran al periodo: depende del "Momento de pago de comisión"
+    # de la compañía (ver _onchange_build_lines).
+    trigger_note = fields.Char(
+        string="Momento de pago",
+        compute="_compute_trigger_note",
+        store=False,
+    )
+
+    def _compute_trigger_note(self):
+        for w in self:
+            w.trigger_note = _trigger_note(w.env.company.mechanic_commission_trigger)
 
     @api.depends('line_ids', 'line_ids.calc_method')
     def _compute_calc_method_note(self):
@@ -353,7 +395,7 @@ class MechanicCommissionWizard(models.TransientModel):
             "invoice_name": l.invoice_name or "",
             "invoice_date": l.invoice_date or "",
             "product_name": l.product_name or "",
-            "nombre_auto": l.nombre_auto.name if l.nombre_auto else "",
+            "nombre_auto": l.nombre_auto or "",  # ya es texto (related a .name)
             "color_auto": l.color_auto or "",
             "quantity": _num(l.quantity, 2),
             "cost_per_hour": _money(l.cost_per_hour),
@@ -389,6 +431,7 @@ class MechanicCommissionWizard(models.TransientModel):
                 _calc_method_note(line_records.mapped('calc_method'))
                 or _calc_method_note([self.env.company.mechanic_commission_calc_method])
             ),
+            "trigger_note": _trigger_note(self.env.company.mechanic_commission_trigger),
             "lines": lines,
         }
         return self.env.ref('crm_commission.action_mechanic_commission_report').report_action(self, data=data)
@@ -406,13 +449,25 @@ class MechanicCommissionWizard(models.TransientModel):
             date_start = fields.Date.to_string(w.date_from)
             date_end = fields.Date.to_string(w.date_to)
 
-
-            # PEDIDOS DE VENTA CONFIRMADOS (state = 'sale'), dentro del rango
-            orders = w.env['sale.order'].search([
-                ('state', '=', 'sale'),  # solo pedidos confirmados/publicados
-                ('date_order', '>=', date_start),
-                ('date_order', '<=', date_end),
-            ])
+            # QUÉ LÍNEAS ENTRAN AL PERIODO Y CON QUÉ FECHA, según el
+            # "Momento de pago de comisión" de la compañía:
+            # - confirm: las de órdenes confirmadas en el rango, con la fecha de la orden.
+            # - paid: las que tienen su factura pagada en el rango, con la fecha del pago.
+            # fecha_por_linea = {sale.order.line: (fecha del periodo, facturas)}
+            trigger = w.env.company.mechanic_commission_trigger or 'paid'
+            if trigger == 'paid':
+                fecha_por_linea = w._lineas_con_factura_pagada(w.date_from, w.date_to)
+            else:
+                orders = w.env['sale.order'].search([
+                    ('state', '=', 'sale'),  # solo pedidos confirmados/publicados
+                    ('date_order', '>=', date_start),
+                    ('date_order', '<=', date_end),
+                ])
+                no_facturas = w.env['account.move']
+                fecha_por_linea = {
+                    line: (line.order_id.date_order or fields.Date.context_today(w), no_facturas)
+                    for line in orders.mapped('order_line')
+                }
 
             # LÍNEAS DE SERVICIO DE LOS mecánicos seleccionados
             # Nota: exclude_from_totals es un campo del módulo externo 'repairshop_automobile'
@@ -434,7 +489,7 @@ class MechanicCommissionWizard(models.TransientModel):
                 w.line_ids = [(5, 0, 0)]
                 continue
                 
-            order_lines = orders.mapped('order_line').filtered(
+            order_lines = w.env['sale.order.line'].concat(*fecha_por_linea).filtered(
                 lambda l: l.product_id and l.product_id.type == 'service'
                           and getattr(l, 'mechanic_id', False)
                           and l.mechanic_id in target_mechanics
@@ -509,18 +564,25 @@ class MechanicCommissionWizard(models.TransientModel):
                     nombre_auto = getattr(car, 'nombre_auto', False)
                     color_auto = getattr(car, 'color_auto', False)
 
-                order_dt = line.order_id.date_order or fields.Date.context_today(w)
+                # Fecha que ubica la comisión en un periodo: la de la orden o la
+                # del pago de su factura, según el momento configurado.
+                order_dt, facturas = fecha_por_linea[line]
                 month_text = str(order_dt.month).zfill(2)
                 year_text = str(order_dt.year)
+
+                folio = line.order_id.name or ""
+                if facturas:
+                    folio = f"{folio} · {', '.join(facturas.mapped('name'))}"
 
                 vals_base = {
                     'company_id': w.env.company.id,
                     'employee_id': line.mechanic_id.id,  # El mecánico real de la línea
-                    'invoice_id': False,  # No hay factura aún
-                    'invoice_line_id': False,  # No hay línea de factura
+                    # Al confirmar todavía no hay factura; al pagar, la que se cobró.
+                    'invoice_id': facturas[:1].id or False,
+                    'invoice_line_id': False,  # Se liga a la línea de cotización, no a la de factura
                     'order_id': line.order_id.id,
                     'order_line_id': line.id,
-                    'invoice_name': f'{line.order_id.name or ""} - {line.order_id.partner_id.display_name}',
+                    'invoice_name': f'{folio} - {line.order_id.partner_id.display_name}',
                     'invoice_date': order_dt,
                     'product_id': line.product_id.id,
                     'product_name': line.product_id.display_name,
@@ -552,6 +614,18 @@ class MechanicCommissionWizard(models.TransientModel):
 
                 entries_to_keep |= entry
 
+            # Las comisiones ya pagadas del periodo se quedan en la tabla aunque su
+            # línea ya no entre (por ejemplo, se pagó con "al confirmar" y luego se
+            # cambió a "cuando se paga la factura"): así la tabla cuadra con los
+            # totales de arriba, que cuentan todo lo del periodo.
+            entries_to_keep |= Entry.search([
+                ('invoice_date', '>=', date_start),
+                ('invoice_date', '<=', date_end),
+                ('order_line_id', '!=', False),
+                ('is_paid', '=', True),
+                ('employee_id', 'in', target_mechanics.ids),
+            ])
+
             # Elimina entradas de comisión que provengan de líneas de factura (legacy)
             # Solo deben existir entradas ligadas a order_line_id, no a invoice_line_id
             cleanup_domain = [
@@ -567,15 +641,21 @@ class MechanicCommissionWizard(models.TransientModel):
                 if target_mechanics:
                     cleanup_domain.append(('employee_id', 'in', target_mechanics.ids))
                     
+            # sudo(): borrar lo que ya no aplica es parte de armar el reporte, y quien
+            # solo tiene "Ver Comisiones de Mecánicos" no tiene permiso de borrar.
             obsolete_invoice_entries = Entry.search(cleanup_domain)
             if obsolete_invoice_entries:
-                obsolete_invoice_entries.unlink()
+                obsolete_invoice_entries.sudo().unlink()
                 
-            # Limpieza: elimina entradas del rango que ya no aplican (p.ej., factura cancelada)
+            # Limpieza: elimina entradas del rango que ya no aplican (p.ej., orden
+            # cancelada, o una factura que dejó de estar pagada). Nunca las ya
+            # pagadas al mecánico: ese dinero ya salió y el reporte debe seguir
+            # mostrándolo.
             cleanup_domain2 = [
                 ('invoice_date', '>=', date_start),
                 ('invoice_date', '<=', date_end),
                 ('id', 'not in', entries_to_keep.ids),
+                ('is_paid', '=', False),
             ]
             if w.employee_selection != 'all' and w.employee_id:
                 cleanup_domain2.append(('employee_id', '=', w.employee_id.id))
@@ -586,7 +666,7 @@ class MechanicCommissionWizard(models.TransientModel):
                     
             obsolete = Entry.search(cleanup_domain2)
             if obsolete:
-                obsolete.unlink()
+                obsolete.sudo().unlink()  # ver sudo() arriba; las pagadas no entran aquí
 
             # Construir comandos (aplicando filtro si corresponde)
             lines_cmds = [
@@ -604,6 +684,46 @@ class MechanicCommissionWizard(models.TransientModel):
                               not w.env['mechanic.commission.entry'].browse(cmd[2]['commission_entry_id']).is_paid]
 
             w.line_ids = [(5, 0, 0)] + lines_cmds
+
+    def _lineas_con_factura_pagada(self, date_from, date_to):
+        """Líneas de venta cuya factura quedó pagada entre date_from y date_to.
+
+        Devuelve {sale.order.line: (fecha de pago, facturas)}. Una línea cuenta
+        cuando TODAS sus facturas de cliente publicadas están pagadas, y su fecha
+        es la del día en que se saldó la última. Se parte de los pagos aplicados
+        en el rango para no recorrer todas las facturas de la historia.
+
+        Se lee con sudo(): quien ve comisiones de mecánicos no tiene por qué
+        tener permisos de contabilidad, y aquí solo se averigua si una factura
+        está pagada y desde cuándo. Las líneas que se devuelven se vuelven a
+        leer con el usuario normal (concat en _onchange_build_lines).
+        """
+        partials = self.env['account.partial.reconcile'].sudo().search([
+            ('max_date', '>=', date_from),
+            ('max_date', '<=', date_to),
+            # sudo() se salta las reglas de compañía: solo las que el usuario tiene activas.
+            ('company_id', 'in', self.env.companies.ids),
+        ])
+        facturas_del_rango = (partials.debit_move_id.move_id | partials.credit_move_id.move_id).filtered(
+            lambda m: m.move_type == 'out_invoice' and m.state == 'posted'
+            and m.payment_state in _FACTURA_PAGADA)
+
+        resultado = {}
+        for line in facturas_del_rango.invoice_line_ids.sale_line_ids:
+            facturas = line.invoice_lines.move_id.filtered(
+                lambda m: m.move_type == 'out_invoice' and m.state == 'posted')
+            if not facturas or any(m.payment_state not in _FACTURA_PAGADA for m in facturas):
+                continue
+            fechas = [f for f in (_fecha_pago_factura(m) for m in facturas) if f]
+            fecha = max(fechas) if fechas else False
+            if fecha and date_from <= fecha <= date_to:
+                resultado[line] = (fecha, facturas)
+
+        # Solo las líneas que el usuario puede ver (reglas de registro), igual que
+        # cuando se buscan las órdenes confirmadas sin sudo().
+        visibles = set(self.env['sale.order.line'].search(
+            [('id', 'in', [l.id for l in resultado])]).ids)
+        return {l: v for l, v in resultado.items() if l.id in visibles}
 
     @api.onchange('report_paid_filter')
     def _onchange_report_paid_filter(self):
@@ -745,10 +865,14 @@ class MechanicCommissionWizardLine(models.TransientModel):
                         **({} if entry.pago_comision else {'pago_comision': 'efect'}),
                     })
                 else:
+                    # También se borra la forma de pago: si se quedara, "Guardar
+                    # cambios" (_inverse_line_ids) la vería y volvería a marcarla
+                    # como pagada.
                     entry.write({
                         'is_paid': False,
                         'paid_date': False,
                         'paid_by': False,
+                        'pago_comision': False,
                     })
 
             # Elegir forma de pago => marcar pagado + metadata
@@ -792,7 +916,9 @@ class MechanicCommissionMassPayWizard(models.TransientModel):
         }
         if self.pay_note:
             vals['pay_note'] = self.pay_note
-        self.entry_ids.write(vals)
+        # Solo las pendientes: a una comisión ya pagada no se le cambia la fecha
+        # ni la forma de pago (mismo criterio que el reporte de ventas).
+        self.entry_ids.filtered(lambda e: not e.is_paid).write(vals)
 
         parent_id = self.env.context.get('parent_wizard_id')
         if parent_id:

@@ -5,6 +5,52 @@ Pensado también como apoyo para presentaciones/diapositivas.
 
 ---
 
+## [2026-12-02] El "Momento de pago de comisión" ya se respeta (16.0.1.0.6)
+
+### 🐞 Corrección
+**Dónde:** Mecánicos → **Reporte mensual** (y el Tablero, que se alimenta de él).
+
+La opción *Momento de pago de comisión (mecánico)* se guardaba pero ningún
+cálculo la leía: el reporte siempre contaba los servicios de las órdenes
+confirmadas en el periodo, aunque estuviera elegido *Cuando se paga la factura*.
+
+**Ahora:**
+- **Al confirmar la cotización:** entran los servicios de las órdenes confirmadas
+  en el periodo, con la fecha de la orden (como antes).
+- **Cuando se paga la factura:** entran los servicios cuya factura (o nota de
+  venta) quedó pagada por completo en el periodo, con la fecha del pago. Si el
+  servicio está en varias facturas, cuenta cuando se pagó la última. En el
+  reporte, el folio de la comisión lleva también el de la factura.
+- El reporte y su PDF dicen debajo de los totales qué servicios se están contando.
+
+### 🛡️ Las comisiones ya pagadas no se tocan
+- Al armar el reporte ya no se borra una comisión **pagada** aunque su orden se
+  cancele o deje de cumplir la regla; tampoco se muda de periodo.
+- *Marcar todas como pagadas* solo marca las pendientes: ya no le cambia la fecha
+  ni la forma de pago a las que estaban pagadas.
+
+### 🐞 Otras correcciones del Reporte mensual
+- **Descargar PDF** fallaba ("'str' object has no attribute 'name'") en cuanto una
+  línea tenía modelo de auto; venía de marzo, cuando ese dato pasó a ser texto.
+- Quien solo tiene *Ver Comisiones de Mecánicos* recibía "No puede eliminar
+  registros" cuando el reporte quitaba comisiones que ya no aplican: esa limpieza
+  ahora corre con permisos de sistema (las pagadas nunca se borran).
+- Desmarcar **Pagado** no deshacía el pago: al guardar, la forma de pago que
+  seguía puesta la volvía a marcar. Ahora desmarcar Pagado también la borra.
+
+### ✏️ Textos
+- La ficha del servicio manda a **Mecánicos → Configuración → Ajustes** (decía
+  *Ajustes → Comisiones*, que ya no existe).
+- Los ajustes explican en qué periodo cae cada servicio con cada opción y
+  recomiendan cambiarla al empezar un periodo.
+
+### ⚠️ Notas de actualización
+- Requiere actualizar el módulo: `-u crm_commission`.
+- El valor de fábrica es *Cuando se paga la factura*: en una base que nunca cambió
+  la opción, el reporte deja de contar las órdenes confirmadas sin cobrar.
+
+---
+
 ## [2026-12-01] Ajustes de comisiones dentro del menú Mecánicos
 
 ### ✨ Mejora

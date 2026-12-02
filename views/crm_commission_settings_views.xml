@@ -81,12 +81,23 @@
                                 El mecánico la gana en cuanto el cliente acepta el trabajo, aunque el
                                 taller todavía no haya cobrado. Es lo más rápido para el mecánico, pero
                                 puedes acabar pagando comisión de un trabajo que el cliente no pague.
+                                En el Reporte mensual cada servicio cae en el periodo de la
+                                <b>fecha de la orden</b>.
                             </div>
                             <div class="alert alert-light border mt-2 mb-0" role="status"
                                  attrs="{'invisible': [('mechanic_commission_trigger','!=','paid')]}">
                                 <b>Ahora mismo:</b> la comisión se genera <b>cuando se paga la factura</b>.
                                 El taller solo paga comisión de trabajos ya cobrados. El mecánico cobra
                                 más tarde, pero el riesgo de impago no lo asume el taller.
+                                En el Reporte mensual cada servicio cae en el periodo en que su factura
+                                (o nota de venta) <b>quedó pagada por completo</b>; si el servicio está
+                                en varias facturas, cuando se pagó la última.
+                            </div>
+                            <div class="mt-2 text-muted">
+                                <b>Si cambias esta opción</b>, hazlo al empezar un periodo, después de
+                                pagar las comisiones del anterior: un servicio confirmado en un periodo
+                                y cobrado en otro se cuenta en el periodo que marque la opción vigente
+                                cuando se arma el reporte. Las comisiones ya pagadas no se mueven.
                             </div>
                         </div>
                     </div>
