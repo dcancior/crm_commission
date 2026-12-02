@@ -92,15 +92,10 @@ class SaleOrder(models.Model):
     @staticmethod
     def _is_paq_line(line):
         """
-        Devuelve True si el nombre del producto de la línea comienza con 'PAQ',
-        ignorando espacios y mayúsculas/minúsculas.
+        Devuelve True si la línea no pide mecánico: paquete o nombre que comienza con
+        'PAQ' (ver product.template._exento_de_mecanico).
         """
-        name = (
-            (line.product_id.display_name or line.product_id.name or '')
-            .strip()
-            .upper()
-        )
-        return name.startswith('PAQ')
+        return bool(line.product_id) and line.product_id.product_tmpl_id._exento_de_mecanico()
 
     # -------------------------------------------------------------------------
     # Aviso no bloqueante: DESACTIVADO en borrador (lo dejamos neutro)

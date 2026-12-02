@@ -53,6 +53,8 @@ class SaleOrderSetMechanicWizard(models.TransientModel):  # noqa: E265
     def _get_target_lines(self):  # Obtiene las líneas objetivo según filtros  # noqa: E265
         self.ensure_one()  # Un solo wizard  # noqa: E265
         lines = self.order_id.order_line.filtered(lambda l: l.product_id and l.product_id.type == 'service')  # Solo servicios  # noqa: E265
+        # Sin los exentos (paquetes y 'PAQ*'): su mecánico va en el renglón de la mano de obra.
+        lines = lines.filtered(lambda l: not l.product_id.product_tmpl_id._exento_de_mecanico())
         if self.only_empty:  # Si solo vacías  # noqa: E265
             lines = lines.filtered(lambda l: not l.mechanic_id)  # Sin mecánico  # noqa: E265
         return lines  # Retorna recordset  # noqa: E265

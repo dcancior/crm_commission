@@ -77,6 +77,23 @@ class ProductTemplate(models.Model):
             tmpl.mechanic_commission_default_percent = general
             tmpl.mechanic_percent_efectivo = tmpl._mechanic_effective_percent()
 
+    def _exento_de_mecanico(self):
+        """¿Este producto se vende sin pedir mecánico en su renglón?
+
+        Único lugar donde se decide, para que la casilla «Exento de mecánico», la
+        confirmación, la autoasignación y el asistente «Asignar mecánico» digan lo mismo.
+        Exentos: los paquetes (product_pack: «Es un Pack?») y, como siempre, los productos
+        cuyo nombre empieza con «PAQ». En un paquete el mecánico va en el renglón de su
+        mano de obra, no en el del paquete.
+
+        Se mira el nombre y no display_name, que lleva delante la referencia interna
+        («[REF] Paq. ...») y entonces no empezaba con PAQ.
+        """
+        self.ensure_one()
+        if getattr(self, 'pack_ok', False):
+            return True
+        return (self.name or '').strip().upper().startswith('PAQ')
+
     def _mechanic_effective_percent(self):
         """Porcentaje de comisión que aplica a este servicio.
 

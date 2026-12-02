@@ -145,12 +145,8 @@ class SaleOrderLine(models.Model):
             # 1) ¿La línea aplica la lógica de mecánico? (servicio)
             is_service_line = bool(getattr(line, 'display_mechanic_fields', False))
 
-            # 2) ¿Está exenta? Preferimos el flag; si no existe, calculamos por nombre 'PAQ*'
-            if hasattr(line, 'mechanic_exempt'):
-                is_exempt = bool(line.mechanic_exempt)
-            else:
-                name = (getattr(line.product_id, 'display_name', '') or getattr(line.product_id, 'name', '') or '').strip().upper()
-                is_exempt = name.startswith('PAQ')
+            # 2) ¿Está exenta? (paquete o nombre 'PAQ*', ver product.template._exento_de_mecanico)
+            is_exempt = bool(line.mechanic_exempt)
 
             # 3) Solo autoasignar si: es servicio, NO exento, y aún no hay mecánico
             if is_service_line and (not is_exempt) and (not line.mechanic_id):
@@ -183,9 +179,8 @@ class SaleOrderLine(models.Model):
         detailed_type = getattr(product, 'detailed_type', False) or getattr(product, 'type', False)
         is_service = bool(product) and (detailed_type == 'service')
 
-        # Exención por 'PAQ*'
-        prod_name = (getattr(product, 'display_name', '') or getattr(product, 'name', '') or '').strip().upper()
-        if (not is_service) or prod_name.startswith('PAQ'):
+        # Exención: paquetes y nombre 'PAQ*' (product.template._exento_de_mecanico)
+        if (not is_service) or product.product_tmpl_id._exento_de_mecanico():
             return self.env['hr.employee'].browse(False)  # no aplica
 
         Employee = self.env["hr.employee"]
@@ -277,13 +272,20 @@ class SaleOrderLine(models.Model):
         string='Exento de mecánico',
         compute='_compute_mechanic_exempt',
         store=True,  # Se usa en vistas (decoración) y validaciones; persistir mejora rendimiento en listas
-        help="True cuando el nombre del producto comienza con 'PAQ' (paquetes).",
+        help="True en los paquetes («Es un Pack?») y en los productos cuyo nombre comienza con 'PAQ'.",
     )
 
-    @api.depends('product_id', 'product_id.name', 'product_id.display_name', 'display_mechanic_fields')
+    def _mechanic_exempt_depends(self):
+        deps = ['product_id', 'product_id.name', 'display_mechanic_fields']
+        # pack_ok es de product_pack, que este módulo no exige: solo si está instalado.
+        if 'pack_ok' in self.env['product.template']._fields:
+            deps.append('product_id.product_tmpl_id.pack_ok')
+        return deps
+
+    @api.depends(lambda self: self._mechanic_exempt_depends())
     def _compute_mechanic_exempt(self):
         """
-        Marca la línea como exenta si aplica mecánico y el producto inicia con 'PAQ'.
+        Marca la línea como exenta si aplica mecánico y el producto es un paquete o inicia con 'PAQ'.
 
         Detalle:
           - Solo tiene sentido exentar cuando display_mechanic_fields == True (i.e. servicios).
@@ -296,8 +298,7 @@ class SaleOrderLine(models.Model):
             if not getattr(line, 'display_mechanic_fields', False):
                 line.mechanic_exempt = False
                 continue
-            name = (line.product_id.display_name or line.product_id.name or '').strip().upper()
-            line.mechanic_exempt = name.startswith('PAQ')
+            line.mechanic_exempt = line.product_id.product_tmpl_id._exento_de_mecanico()
 
     # -------------------------------------------------------------------------
     # TRASLADO A FACTURA
